@@ -15,7 +15,7 @@ including Apple Silicon running Asahi.
 | Mac-style keybindings (MacBooks only) | Cmd shortcuts for undo, reload and so on; Cmd+W/T/F/L act like a Mac in browsers |
 | Touchpad scrolling | Natural scroll |
 | Trackpad gestures | 3 fingers: AI console and workspaces; 4 fingers: Omarchy menu and move window |
-| Workspace rules | 1 terminals, 2 browser, 3 other apps, 4 WhatsApp, 5 YouTube/X |
+| Workspace rules | 1 terminals, 2 browser, 3 other apps, 4 WhatsApp, 5 YouTube/X; off on floating workspaces |
 | Theme | A palette drawn from your wallpapers, upscaled to 5K, each with a 10 s one-shot animated intro |
 | App icons | Stock (Original) |
 | Apps | Feishin, Jellium Desktop |
@@ -151,6 +151,9 @@ chose Sam's version for, and write any custom ones in the same style. Append it 
   background (append `silent` to the workspace, for example `"4 silent"`)
 - **Catch-all:** send every other tiled app to one workspace, which is 3 in Sam's layout
   *(Recommended)* · leave unlisted apps wherever they open (drop the `o.window(".*", …)` line)
+- **Floating workspaces:** apply the rules only on tiled and scrolling workspaces, so apps opened
+  while on a floating workspace (Super+L) stay there *(Recommended, Sam's)* · apply them in every
+  layout (drop the `omarchy-mode-opened` rule)
 
 Write `~/.config/hypr/workspaces.lua` from `files/hypr/workspaces.lua` with their answers. Keep
 the float/modal `unset` block and the "is sharing" rule as they are. Then add this as the

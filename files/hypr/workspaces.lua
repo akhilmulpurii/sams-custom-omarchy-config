@@ -3,7 +3,9 @@
 --   1  terminals      2  browser      3  other tiled GUI apps
 --   4  WhatsApp       5  YouTube, YouTube Music, X
 --
--- Floating windows open wherever you are. You can still move any window by hand.
+-- These apply on tiled and scrolling workspaces only. Floating windows, and
+-- anything opened while on a floating workspace (Super + L), open wherever you
+-- are. You can still move any window by hand.
 
 -- Web app classes look like "brave-x.com__-Default".
 local function webapp(hosts)
@@ -34,6 +36,9 @@ end
 for tag in pairs(floating.tags or {}) do
   o.window({ tag = tag }, { workspace = "unset" })
 end
+
+-- Omarchy tags every window that opens on a floating workspace.
+o.window({ tag = "omarchy-mode-opened" }, { workspace = "unset" })
 
 -- Keep Omarchy's hiding of the browser's "is sharing" popup.
 o.window({ title = ".*is sharing.*" }, { workspace = "special silent" })
