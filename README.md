@@ -1,10 +1,25 @@
 # Omarchy setup: replication guide
 
-This folder rebuilds my Omarchy customizations on another machine. It's written for
-**Claude Code on the new machine**: copy this whole `omarchy-replicate/` folder over, `cd` into
-it, start `claude`, and say:
+This repo rebuilds Sam's Omarchy customizations on another machine, and you pick which parts.
+It's written for **Claude Code on that machine**: clone the repo, `cd` into it, start
+`claude`, and say:
 
-> Follow README.md in this folder to replicate my Omarchy setup.
+> Follow README.md in this folder to set up my Omarchy machine.
+
+Claude checks the hardware, shows a menu of everything below, and asks how you want each part
+you pick: Sam's version, a customized one, or none at all. It works on x86_64 and aarch64,
+including Apple Silicon running Asahi.
+
+| Part | Sam's version |
+|---|---|
+| Mac-style keybindings (MacBooks only) | Cmd shortcuts for undo, reload and so on; Cmd+W/T/F/L act like a Mac in browsers |
+| Touchpad scrolling | Natural scroll |
+| Trackpad gestures | 3 fingers: AI console and workspaces; 4 fingers: Omarchy menu and move window |
+| Workspace rules | 1 terminals, 2 browser, 3 other apps, 4 WhatsApp, 5 YouTube/X |
+| Theme | A palette drawn from your wallpapers, upscaled to 5K, each with a 10 s one-shot animated intro |
+| App icons | Stock (Original) |
+| Apps | Feishin, Jellium Desktop |
+| VPN | NetBird client |
 
 Everything in `files/` is a working copy from the original machine. Paths below are relative
 to this folder.
@@ -13,14 +28,34 @@ to this folder.
 
 ## Instructions for Claude
 
-You're setting up a fresh Omarchy machine to match the user's other one. Use the `omarchy`
-skill for config work and `omarchy-make-theme` for the theme. Rules:
+You're setting up a fresh Omarchy machine using Sam's setup as the template. **Every part is
+optional, and the user chooses.** Use the `omarchy` skill for config work and
+`omarchy-make-theme` for the theme. Rules:
 
 - **Back up before editing**: copy any file you change to `<file>.bak.<timestamp>`.
 - **Detect the machine first** (section 0). That decides whether to offer the Mac keybindings
   and which packages to install. The guide works on both aarch64 and x86_64.
 - After every Hyprland change, run `hyprctl reload` and check `hyprctl configerrors`.
-- **Ask the user before starting section 4** (the theme). See that section for what to ask.
+
+### How to run this: ask, then build
+
+1. Run section 0 (detection). It only reads the system and changes nothing.
+2. **Show the menu.** Use AskUserQuestion with `multiSelect: true`. It takes at most 4 options
+   per question, so split the menu over two questions. Pre-describe each one in plain words:
+   - Question A, "Input & windows": Mac-style keybindings (only list on a MacBook), touchpad
+     natural scroll, trackpad gestures, workspace rules
+   - Question B, "Look & apps": custom theme from wallpapers (with optional animation),
+     stock app icons, Jellyfin apps (Feishin, Jellium Desktop), NetBird VPN client
+3. **For each part they picked, in order, ask that section's "Ask" questions**, then build
+   it. Sam's setup is always the first option, marked "(Recommended)". Every section also
+   accepts "customize", where you ask follow-ups in chat and adapt the files from `files/`.
+   Don't ask about parts they didn't pick.
+4. Before any `sudo` step, package install or long render, say what it will do and how long
+   it takes.
+5. Finish with the summary in "When you're done".
+
+The files in `files/` are Sam's exact config. When the user customizes something, edit a copy
+of the file to match. Never apply Sam's version and then patch it afterwards.
 
 ### 0. Detect the machine
 
@@ -34,13 +69,20 @@ vulkaninfo --summary 2>/dev/null | grep -iE 'driverName|conformanceVersion'
 It's a **MacBook** if `sys_vendor` is `Apple Inc.` or the device tree contains `apple,`.
 Remember the architecture for section 6, and the Vulkan result for section 6b.
 
-### 0b. Mac-style keybindings (only on a MacBook; ask first)
+### 0b. Mac-style keybindings (only on a MacBook)
 
-If section 0 found a MacBook, **ask the user** whether they want Mac-style Cmd shortcuts. On a
-Mac keyboard, Super is the Cmd key. If they don't, or this isn't a MacBook, leave
-`~/.config/hypr/bindings.lua` alone.
+Only offer this part in the menu if section 0 found a MacBook. On a Mac keyboard, Super is the
+Cmd key. If it isn't picked, leave `~/.config/hypr/bindings.lua` alone.
 
-If they do, append `files/mac/bindings-mac.lua` to `~/.config/hypr/bindings.lua`. It adds:
+**Ask:** which shortcuts to add?
+- **All of them (Recommended)**: everything in the table below
+- **Basic only**: undo, redo, reload, new window, print and bold. No browser changes.
+- **Browser only**: the Super+W/T/F/L and Super+Shift+T browser behaviour
+- **Customize**: ask which keys they want, and which Ctrl chord each one should send
+
+Append the matching parts of `files/mac/bindings-mac.lua` to `~/.config/hypr/bindings.lua`.
+Always keep the helper functions (`send_once`, `in_terminal`, `mac_key`, `in_browser`,
+`browser_key`) that the chosen bindings use. All of them:
 
 | Shortcut | Action |
 |---|---|
@@ -61,13 +103,27 @@ Super+W and Super+T in their browser, because these can't be tested without them
 
 ### 1. Touchpad natural scroll
 
-Append `files/hypr/input-scroll.lua` to `~/.config/hypr/input.lua`. This only affects the
-touchpad. Skip it if the machine has no touchpad, or if Omarchy already enables it.
+Only offer it if `hyprctl devices` lists a touchpad. Picking it in the menu is the answer, so
+there's nothing more to ask. Append `files/hypr/input-scroll.lua` to `~/.config/hypr/input.lua`.
+This only affects the touchpad, so a mouse wheel is unchanged. If they want, also offer the
+commented-out touchpad options at the top of Omarchy's `input.lua`: two-finger right-click
+(`clickfinger_behavior`), `scroll_factor` and `disable_while_typing`.
 
 ### 2. Trackpad gestures
 
-Append `files/hypr/input-gestures.lua` to `~/.config/hypr/input.lua`, after the scroll block.
-The result should be:
+Only offer it if there's a touchpad.
+
+**Ask** (one AskUserQuestion call, up to three questions):
+- **3-finger up/down:** hide/show the drop-down AI console *(Recommended, Sam's)* · keep
+  Omarchy's default · something else (ask what)
+- **3-finger left/right:** switch workspace, inverted like macOS so left goes to the next one
+  *(Recommended, Sam's)* · switch workspace, Omarchy's direction · something else
+- **4-finger swipes:** up/down opens/closes the Omarchy menu and left/right moves the window to
+  the next/previous workspace *(Recommended, Sam's)* · keep Omarchy's defaults · something else
+
+Build the gesture block from `files/hypr/input-gestures.lua`, keeping only the groups they
+chose Sam's version for, and write any custom ones in the same style. Append it to
+`~/.config/hypr/input.lua` after the scroll block. Sam's full layout:
 
 | Fingers | Up | Down | Left | Right |
 |---|---|---|---|---|
@@ -86,7 +142,18 @@ The result should be:
 
 ### 3. Workspace rules
 
-Copy `files/hypr/workspaces.lua` to `~/.config/hypr/workspaces.lua`, then add this as the
+**Ask:**
+- **Layout:** Sam's layout, shown in the table below *(Recommended)* · customize. For
+  customize, ask in chat which apps or kinds of app (terminals, browser, tiled GUI apps,
+  specific web apps or apps) go on which workspace. Find app classes with `hyprctl clients`.
+  Web app classes look like `brave-<host>__-Default`, as in the `webapp()` helper.
+- **Switch view:** follow the app to its workspace *(Recommended, Sam's)* · open it in the
+  background (append `silent` to the workspace, for example `"4 silent"`)
+- **Catch-all:** send every other tiled app to one workspace, which is 3 in Sam's layout
+  *(Recommended)* · leave unlisted apps wherever they open (drop the `o.window(".*", …)` line)
+
+Write `~/.config/hypr/workspaces.lua` from `files/hypr/workspaces.lua` with their answers. Keep
+the float/modal `unset` block and the "is sharing" rule as they are. Then add this as the
 **last line** of `~/.config/hypr/hyprland.lua`, so it sees every float rule loaded before it:
 
 ```lua
@@ -94,6 +161,8 @@ Copy `files/hypr/workspaces.lua` to `~/.config/hypr/workspaces.lua`, then add th
 -- float rule above it.
 require("hypr.workspaces")
 ```
+
+Sam's layout:
 
 | Workspace | What opens there |
 |---|---|
@@ -116,13 +185,27 @@ require("hypr.workspaces")
 
 ### 4. Custom theme from the user's wallpapers, with animated intros
 
-**Ask the user first** (use AskUserQuestion, or ask in chat):
+**Ask in chat first:**
 1. The path of the folder that holds their wallpapers, for example `~/Pictures/<something>`.
-2. What to call the theme. Suggest a name based on what the pictures show.
+   Check that it exists, and count the images in it.
+2. What to call the theme. Look at the pictures first, then suggest a name based on them.
 
-Then build it the same way the original "Dune Ghibli" theme was built. The original's palette
-and animation script are in `files/theme-reference/` as worked examples. **Don't reuse the
-scene functions or the palette as they are**: the pictures will be different.
+**Then ask** (one AskUserQuestion call):
+- **Colors:** dark theme drawn from the art *(Recommended, Sam's)* · light theme drawn from
+  the art · tell Claude the mood or colors you want
+- **Upscale:** to 5120x2880 (5K) with light sharpening *(Recommended)* · keep the original
+  size (still cropped to 16:9 if needed) · don't touch the images
+- **Animation:** every wallpaper gets a one-shot intro *(Recommended, Sam's)* · only some of
+  them (ask which) · none, stills only
+- **Intro style** (skip if no animation): 10 s that plays once and settles on the still
+  *(Recommended, Sam's)* · a shorter 5–6 s intro · an intro plus a continuous loop (warn
+  that a loop uses battery all the time)
+
+Then build it the same way Sam's "Dune Ghibli" theme was built, adjusted to their answers. Its
+palette and animation script are in `files/theme-reference/` as worked examples. **Don't
+reuse the scene functions or the palette as they are**: the pictures will be different. With
+animation on, rendering takes several minutes per clip, so say how long the whole batch will
+take before starting.
 
 **a. Look at every image** before choosing anything. Then write `colors.toml` in
 `~/.config/omarchy/themes/<slug>/`, drawn from the set as a whole, and check that text stays
@@ -140,10 +223,13 @@ magick SRC -filter Lanczos -resize 5120x2880^ -gravity center -extent 5120x2880 
 backgrounds as plain text, so without the leading zero, 10 would come before 2. Put them in
 `backgrounds/`.
 
-**d. Animate every wallpaper.** Each one gets a **10-second one-shot intro, with no loop**, in
-`backgrounds/intros/<same-stem>.mp4`. Omarchy plays it at login, when the theme is applied and
-when the wallpaper changes, then leaves the still on screen. Don't make `loops/` clips: the
-user didn't want animation running all the time, because of the battery drain.
+**d. Animate the chosen wallpapers.** Sam's default is a **10-second one-shot intro, with no
+loop**, in `backgrounds/intros/<same-stem>.mp4`. Omarchy plays it at login, when the theme is
+applied and when the wallpaper changes, then leaves the still on screen. For a shorter intro,
+change `T` in `intro.py`. Only make `backgrounds/loops/<stem>.mp4` clips if the user asked for
+a loop. A loop must be seamless (identical first and last frames), and the intro has to end on
+the loop's first frame. Look at a stock animated theme in `/usr/share/omarchy/themes/*/backgrounds/`
+for the format.
 
 Use `files/theme-reference/intro.py` as the engine. It renders 3840x2160 at 24 fps with H.264,
 CRF 21 and BT.709. Every clip shares the same structure:
@@ -179,16 +265,23 @@ Notes:
   after 30 seconds. The files are fine.
 - `omarchy theme bg intro disable` turns the intros off for every theme.
 
-### 5. Stock app icons
+### 5. App icons
+
+**Ask:** Original, each app's own stock icon *(Recommended, Sam's)* · Papercraft, Omarchy's
+default, which redraws icons in the theme's colors · Arcade. List the sets that are really
+available with `omarchy icons list`.
 
 ```bash
-omarchy icons set Original
+omarchy icons set Original    # or whichever they chose
 ```
 
-This replaces the "Papercraft" set, which recolours icons to match the theme. Restart the
-shell with `omarchy restart shell` if the dock or launcher still shows the old icons.
+Restart the shell with `omarchy restart shell` if the dock or launcher still shows the old
+icons.
 
 ### 6. Apps: Feishin and Jellium Desktop (Jellyfin clients)
+
+**Ask** (multiSelect): Feishin, the music player for Jellyfin and Navidrome · Jellium Desktop,
+the Jellyfin video client. If they want other apps too, install them the same way.
 
 Choose by architecture:
 - **x86_64:** use the AUR packages where they exist: `omarchy pkg aur add feishin-bin` and
@@ -226,11 +319,14 @@ Then point the app's `.desktop` `Exec=` at `~/.local/bin/jellium-desktop`. The l
 for apps launched through a wrapper like this. For another wgpu app, copy the wrapper and
 change `APP=`. A later Mesa update may fix the driver, so check again before applying this.
 
-### 7. NetBird VPN client (optional; ask the user)
+### 7. NetBird VPN client
 
-The user reaches their homelab through NetBird (app.netbird.io). On the dashboard, the user's
-account adds new peers to its groups automatically, so on this machine all that's needed is to
-install the client and sign in:
+**Ask:** NetBird cloud (app.netbird.io), signing in with their account *(Recommended, Sam's)* ·
+a self-hosted NetBird server (ask for the management URL and pass it with
+`netbird up --management-url <url>`).
+
+Sam reaches their homelab through NetBird. On Sam's dashboard, their account adds new peers to its
+groups automatically, so all a new machine needs is the client and a sign-in:
 
 ```bash
 omarchy pkg aur add netbird-bin
@@ -249,6 +345,8 @@ NetBird dashboard.
 
 ### When you're done
 
-Give the user a short table of what was applied, and list what they need to test by hand:
-swipes, browser workspaces, and watching an intro play. Save a memory note on how the theme
+Give the user a short table of what was applied, with the choices they made, and what was
+skipped. List what they need to test by hand: swipes, browser shortcuts, where apps open, and
+watching an intro play. Tell them they can re-run this guide any time to add a part they
+skipped. Save a memory note on how the theme
 and `intro.py` are set up, so later sessions can animate new wallpapers the same way.
