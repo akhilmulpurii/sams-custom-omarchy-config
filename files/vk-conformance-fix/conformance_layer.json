@@ -1,0 +1,15 @@
+{
+  "file_format_version": "1.2.0",
+  "layer": {
+    "name": "VK_LAYER_LOCAL_conformance_fix",
+    "type": "GLOBAL",
+    "library_path": "__LAYER_DIR__/libconformance_layer.so",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "Report non-zero conformanceVersion for dev Mesa drivers (wgpu workaround)",
+    "functions": {
+      "vkGetInstanceProcAddr": "conformance_GetInstanceProcAddr",
+      "vkGetDeviceProcAddr": "conformance_GetDeviceProcAddr"
+    }
+  }
+}

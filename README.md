@@ -17,14 +17,47 @@ You're setting up a fresh Omarchy machine to match the user's other one. Use the
 skill for config work and `omarchy-make-theme` for the theme. Rules:
 
 - **Back up before editing**: copy any file you change to `<file>.bak.<timestamp>`.
-- **Don't touch Mac-specific keybindings.** The original machine had Cmd→Ctrl remaps
-  (Super+Z/R/N/P/B and browser-aware Super+W/T/F/L). They were intentionally left out: this
-  machine uses a normal PC keyboard. Leave `~/.config/hypr/bindings.lua` at Omarchy defaults.
-- **Check the architecture first** (`uname -m`). The original was an aarch64 Apple Silicon
-  laptop on Asahi. This one is most likely x86_64, so use normal x86_64 packages and skip
-  anything Asahi-specific (see section 7).
+- **Detect the machine first** (section 0). That decides whether to offer the Mac keybindings
+  and which packages to install. The guide works on both aarch64 and x86_64.
 - After every Hyprland change, run `hyprctl reload` and check `hyprctl configerrors`.
 - **Ask the user before starting section 4** (the theme). See that section for what to ask.
+
+### 0. Detect the machine
+
+```bash
+uname -m                                                    # aarch64 or x86_64
+cat /sys/class/dmi/id/sys_vendor 2>/dev/null                # "Apple Inc." on Intel Macs and some Asahi kernels
+tr -d '\0' < /proc/device-tree/compatible 2>/dev/null; echo # contains "apple," on Apple Silicon (Asahi)
+vulkaninfo --summary 2>/dev/null | grep -iE 'driverName|conformanceVersion'
+```
+
+It's a **MacBook** if `sys_vendor` is `Apple Inc.` or the device tree contains `apple,`.
+Remember the architecture for section 6, and the Vulkan result for section 6b.
+
+### 0b. Mac-style keybindings (only on a MacBook; ask first)
+
+If section 0 found a MacBook, **ask the user** whether they want Mac-style Cmd shortcuts. On a
+Mac keyboard, Super is the Cmd key. If they don't, or this isn't a MacBook, leave
+`~/.config/hypr/bindings.lua` alone.
+
+If they do, append `files/mac/bindings-mac.lua` to `~/.config/hypr/bindings.lua`. It adds:
+
+| Shortcut | Action |
+|---|---|
+| Super+Z / Super+Shift+Z | Undo / Redo (sends Ctrl+Z / Ctrl+Shift+Z) |
+| Super+R | Reload (Ctrl+R) |
+| Super+N | New window (Ctrl+N, or Ctrl+Shift+N in terminals) |
+| Super+P / Super+B | Print / Bold (Ctrl+P / Ctrl+B) |
+| Super+W | Close the tab in browsers; close the window elsewhere (Omarchy default) |
+| Super+T | New tab in browsers; toggle floating elsewhere |
+| Super+F | Find in browsers; full screen elsewhere |
+| Super+L | Address bar in browsers; cycle the workspace layout elsewhere |
+| Super+Shift+T | Reopen the closed tab in browsers; btop elsewhere |
+
+Omarchy already gives Super+A/C/V/X (select all, copy, paste, cut). In terminals, Super+Z, R, P
+and B do nothing, because Ctrl+Z suspends and Ctrl+R/P/B are shell keys. Browser detection uses
+the `chromium-based-browser` and `firefox-based-browser` window tags. Ask the user to try
+Super+W and Super+T in their browser, because these can't be tested without them.
 
 ### 1. Touchpad natural scroll
 
@@ -157,13 +190,41 @@ shell with `omarchy restart shell` if the dock or launcher still shows the old i
 
 ### 6. Apps: Feishin and Jellium Desktop (Jellyfin clients)
 
-On x86_64, prefer the AUR packages: `omarchy pkg aur add feishin-bin` and
-`omarchy pkg aur add jellium-desktop-bin`. Check the names with `yay -Si` first. If a package
-is missing, download the x86_64 AppImage into `~/Applications/`, `chmod +x` it and write a
-`.desktop` launcher in `~/.local/share/applications/`. The originals:
-- Feishin: <https://github.com/jeffvli/feishin/releases>, `StartupWMClass=Feishin`
-- Jellium Desktop: <https://github.com/andrewrabert/jellium-desktop>,
-  `StartupWMClass=net.nullsum.JelliumDesktop`
+Choose by architecture:
+- **x86_64:** use the AUR packages where they exist: `omarchy pkg aur add feishin-bin` and
+  `omarchy pkg aur add jellium-desktop-bin`. Check the names with `yay -Si` first.
+- **aarch64:** most AUR `-bin` packages are x86_64-only. Check `yay -Si <pkg>` for
+  `Architecture`, and use the **arm64/aarch64 AppImage** from the project's releases instead.
+- **AppImage route** (either architecture, or whenever there's no package): download the
+  AppImage for this architecture into `~/Applications/` and `chmod +x` it. Make sure `fuse2` is
+  installed. Then write a `.desktop` launcher in `~/.local/share/applications/` with `Exec`,
+  `Icon` and `StartupWMClass`, extracting the icon with `--appimage-extract`, and run
+  `update-desktop-database ~/.local/share/applications`.
+
+Sources:
+- Feishin: <https://github.com/jeffvli/feishin/releases> (assets `Feishin-linux-arm64.AppImage`
+  or the x86_64 one), `StartupWMClass=Feishin`
+- Jellium Desktop: <https://github.com/andrewrabert/jellium-desktop> (releases, or its
+  `build-linux-appimage` CI artifacts for aarch64), `StartupWMClass=net.nullsum.JelliumDesktop`
+
+### 6b. Vulkan fix for wgpu apps (only when needed)
+
+Some development Mesa drivers report Vulkan `conformanceVersion` 0.0.0.0. Some Asahi/Apple
+Silicon builds do this, and wgpu apps such as Jellium Desktop then hide the GPU and fail with
+**"no usable adapter"**. Only apply this fix if section 0 showed `conformanceVersion 0.0.0.0`,
+or an app shows that error. A user-local Vulkan layer reports 1.3.0.0 instead:
+
+```bash
+L=~/.local/share/vk-conformance-fix; mkdir -p $L
+sudo pacman -S --needed gcc vulkan-headers
+gcc -O2 -shared -fPIC -fvisibility=hidden -Wall -o $L/libconformance_layer.so files/vk-conformance-fix/conformance_layer.c
+sed "s#__LAYER_DIR__#$L#" files/vk-conformance-fix/conformance_layer.json > $L/conformance_layer.json
+install -Dm755 files/vk-conformance-fix/wrapper.sh ~/.local/bin/jellium-desktop   # edit APP= inside if needed
+```
+
+Then point the app's `.desktop` `Exec=` at `~/.local/bin/jellium-desktop`. The layer only loads
+for apps launched through a wrapper like this. For another wgpu app, copy the wrapper and
+change `APP=`. A later Mesa update may fix the driver, so check again before applying this.
 
 ### 7. NetBird VPN client (optional; ask the user)
 
@@ -184,10 +245,6 @@ NetBird dashboard.
 
 ### Left out on purpose
 
-- **Mac keybindings** (`bindings.lua`): not wanted on this machine.
-- **Asahi/aarch64 workarounds**: arm64 AppImages, and a user-local Vulkan layer
-  (`VK_LAYER_LOCAL_conformance_fix`) that worked around a dev GPU driver reporting
-  conformance 0.0.0.0. Neither applies to a normal x86_64 GPU.
 - **Hyprland crash diagnosis**: that was a one-off investigation, with nothing to replicate.
 
 ### When you're done
